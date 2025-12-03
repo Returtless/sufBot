@@ -1,0 +1,62 @@
+services:
+  db:
+    # Используем образ с предустановленным pgvector расширением
+    image: pgvector/pgvector:pg15
+    container_name: sufbot-postgres
+    environment:
+      POSTGRES_DB: sufbot
+      POSTGRES_USER: sufbot
+      POSTGRES_PASSWORD: sufbot
+    ports:
+      - "5432:5432"
+    volumes:
+      - sufbot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sufbot -d sufbot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: sufbot-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/sufbot
+      SPRING_DATASOURCE_USERNAME: sufbot
+      SPRING_DATASOURCE_PASSWORD: sufbot
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      # Для удалённого дебага раскомментируй строку ниже:
+      # JAVA_OPTS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+    ports:
+      - "8080:8080"
+      # Порт для удалённого дебага Java (IntelliJ/VS Code и т.д.)
+      # - "5005:5005"
+
+  telegram-bot:
+    build:
+      context: ./telegram-bot
+    container_name: sufbot-telegram
+    depends_on:
+      - app
+    environment:
+      BACKEND_URL: http://app:8080
+      BACKEND_USERNAME: admin
+      BACKEND_PASSWORD: admin
+      BACKEND_TIMEOUT: 360
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      KB_ADMIN_USERNAMES: returtless
+      KB_UPLOAD_ENCODING: utf-8
+      KB_UPLOAD_DELIMITER: '### SECTION_START'
+    # Порт для удалённого дебага Python (debugpy), если нужен
+    # ports:
+    #   - "5678:5678"
+    restart: unless-stopped
+
+volumes:
+  sufbot_pgdata:
+
+
